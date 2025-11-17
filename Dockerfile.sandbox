@@ -1,0 +1,36 @@
+# USB Forensics Workbench Sandbox Container
+# Base image with forensic tools
+
+FROM debian:stable-slim
+
+# Install forensic and utility tools
+RUN apt-get update && apt-get install -y \
+    sleuthkit \
+    bulk-extractor \
+    libimage-exiftool-perl \
+    binwalk \
+    bash \
+    less \
+    file \
+    xxd \
+    strings \
+    grep \
+    findutils \
+    coreutils \
+    python3 \
+    python3-pip \
+    && rm -rf /var/lib/apt/lists/*
+
+# Create non-root user
+RUN useradd -m -u 1000 analyst
+
+# Set working directory
+WORKDIR /workspace
+
+# Switch to non-root user
+USER analyst
+
+# Default entrypoint
+ENTRYPOINT ["bash"]
+CMD ["-l"]
+

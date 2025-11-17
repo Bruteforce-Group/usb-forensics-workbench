@@ -1,0 +1,244 @@
+# USB Forensics Workbench - Cursor AI Rules
+
+## Domain Context
+This is a **Digital Forensics and Incident Response (DFIR)** application for USB device analysis. The application must maintain **forensic integrity** and **chain-of-custody** at all times.
+
+## Core Principles
+
+### 1. Forensic Integrity (CRITICAL)
+- **NEVER write to evidence devices** - All operations must be read-only
+- **NEVER auto-mount devices read-write** - Only mount read-only or use raw device access
+- **ALWAYS log operations** - Every action must be logged to evidence log with timestamps
+- **ALWAYS hash evidence** - Use SHA-256 (and optionally MD5) for all images
+- **ALWAYS maintain chain-of-custody** - Log actor, timestamp, device_id, operation_id for every action
+- **NEVER modify original evidence** - Work only with copies/images
+
+### 2. Security & Privacy
+- **LLM privacy by default** - Never send raw evidence to remote LLMs unless explicitly configured
+- **Secure defaults** - LLM integration disabled by default
+- **No hardcoded secrets** - Use environment variables and `.env` file
+- **Validate all inputs** - Use Pydantic models for validation
+- **Sanitize file paths** - Prevent path traversal attacks
+
+### 3. Error Handling
+- **Comprehensive error handling** - Wrap all operations in try-except blocks
+- **Log errors with full tracebacks** - Use `logger.exception()` for errors
+- **User-friendly error messages** - Show actionable errors to users
+- **Never crash silently** - Always log errors, even if user-facing message is simple
+- **Use custom exceptions** - `ImagingError`, `SandboxError`, `CommandError`, `MacroError`
+
+### 4. Code Architecture
+
+#### Structure
+- `usb_fw/core/` - Core business logic (models, imaging, commands, macros, agent)
+- `usb_fw/infra/` - Infrastructure (database, containers)
+- `usb_fw/ui/` - Textual UI components (panels, dialogs, layout)
+- `usb_fw/config.py` - Configuration management (pydantic-settings)
+
+#### Patterns
+- **Protocol-based backends** - Use `Protocol` for USB backend, container backend, LLM provider
+- **Pydantic models** - All data models use Pydantic v2
+- **Type hints** - Use `from __future__ import annotations` and full type hints
+- **Async/threading** - Use threads for blocking operations (imaging, USB watching)
+- **Message passing** - Use Textual messages for UI updates from background threads
+
+### 5. Database & Concurrency
+- **SQLite with WAL mode** - Enable WAL mode and busy_timeout for concurrency
+- **Unique operation IDs** - Include UUID suffix to prevent collisions
+- **Transaction safety** - Use proper transaction boundaries
+- **Connection pooling** - Use single connection with proper timeout handling
+
+### 6. UI/UX (Textual Framework)
+- **Non-blocking operations** - Long operations run in background threads
+- **Progress feedback** - Show progress bars for imaging operations
+- **Auto-updating panels** - Log panel auto-refreshes every second
+- **Mouse support** - Support both keyboard and mouse interactions
+- **Error notifications** - Use `self.notify()` for user feedback
+- **Modal dialogs** - Use `ModalScreen` for user input (new case, select case, device actions)
+- **DataTable selection** - Use `get_row_at(cursor_row)` to get selected row data
+- **Message passing** - Use Textual messages (`post_message`) for thread-safe UI updates
+
+### 7. Logging
+- **Dual logging** - Console (stderr) and file logging
+- **DEBUG in dev mode** - Enable DEBUG level logging in development
+- **Evidence logging** - JSONL format per case in `cases/<case-id>/logs/evidence.jsonl`
+- **Structured logging** - Include operation_id, device_id, correlation_id
+- **Unhandled exception hook** - Log all unhandled exceptions with full tracebacks
+
+### 8. Testing
+- **Pytest** - Use pytest for all tests
+- **Test coverage** - Test core functionality (imaging, commands, macros, database)
+- **Mock external calls** - Mock subprocess calls, file operations, API calls
+- **Test fixtures** - Use fixtures for database, test cases, devices
+
+### 9. Code Style
+- **Black formatting** - Use Black code formatter
+- **Type hints** - Always include type hints
+- **Docstrings** - Include docstrings for all public functions/classes
+- **Import organization** - Group imports: stdlib, third-party, local
+- **Line length** - Follow Black's line length (default 88)
+
+### 10. Configuration
+- **Environment variables** - Use `USB_FW_` prefix for all env vars
+- **Pydantic-settings** - Use `BaseSettings` with `SettingsConfigDict`
+- **Default values** - Provide sensible defaults
+- **Path resolution** - Use `expanduser()` for paths, resolve relative to base_dir
+
+### 11. Command System
+- **Case-insensitive** - Commands are case-insensitive
+- **Flexible parsing** - Handle variations in command syntax
+- **Error messages** - Provide helpful usage messages on errors
+- **Command validation** - Validate all parameters before execution
+- **Progress callbacks** - Support progress callbacks for long operations
+
+### 12. Macro System
+- **Parameter validation** - Validate macro parameters before execution
+- **Error handling** - Catch and log macro execution errors
+- **Correlation IDs** - Use correlation_id to track macro execution
+- **JSON serialization** - Use `json.dumps()` not f-strings for JSON
+
+### 13. Imaging Operations
+- **Raw device access** - Use `/dev/rdisk` on macOS for raw access
+- **Progress tracking** - Report progress via callbacks
+- **Hash computation** - Compute hashes after imaging completes
+- **Operation records** - Create operation records in database
+- **Error recovery** - Handle dd failures gracefully
+
+### 14. Sandbox Operations
+- **Docker backend** - Use Docker CLI via subprocess
+- **Unique sandbox IDs** - Include timestamp and UUID in sandbox IDs
+- **Non-root user** - Run containers as non-root user
+- **Evidence mounting** - Mount evidence read-only in containers
+
+### 15. LLM Integration
+- **Privacy first** - Never send evidence by default
+- **Metadata only** - Send only case IDs, device descriptions, operation summaries
+- **Local LLM support** - Support HTTP-based local LLMs
+- **Planning only** - LLM generates plans, doesn't execute directly
+- **Error handling** - Handle LLM failures gracefully
+
+## When Making Changes
+
+### Before Writing Code
+1. **Understand the domain** - This is DFIR software, not general-purpose
+2. **Check existing patterns** - Follow established patterns in the codebase
+3. **Consider forensic impact** - Will this maintain chain-of-custody?
+4. **Think about errors** - How will this fail? How to handle it?
+
+### While Writing Code
+1. **Add type hints** - Every function should have type hints
+2. **Add error handling** - Wrap operations in try-except
+3. **Add logging** - Log important operations and errors
+4. **Add docstrings** - Document what functions do
+5. **Follow patterns** - Use existing patterns (Protocol, Pydantic, etc.)
+
+### After Writing Code
+1. **Check linter** - Run linter to check for issues
+2. **Test manually** - Test the functionality
+3. **Check logs** - Verify logging works correctly
+4. **Update tests** - Add/update tests if needed
+
+## Common Patterns
+
+### Adding a New Command
+```python
+def _cmd_new_command(self, args: list[str]) -> str:
+    """New command description."""
+    if not args:
+        raise CommandError("Usage: new_command <required-arg>")
+    # Validate args
+    # Execute operation
+    # Log to evidence logger
+    # Return result message
+```
+
+### Adding a New UI Panel
+```python
+class NewPanel(DataTable):  # or RichLog, Container, etc.
+    """Panel description."""
+    
+    def __init__(self, **kwargs) -> None:
+        """Initialize panel."""
+        super().__init__(**kwargs)
+        # Setup
+    
+    def update_data(self, data: list) -> None:
+        """Update panel data."""
+        self.clear()
+        for item in data:
+            self.add_row(...)
+```
+
+### Adding Error Handling
+```python
+try:
+    # Operation
+    logger.info("Operation started")
+    result = do_operation()
+    logger.info(f"Operation completed: {result}")
+except SpecificError as e:
+    logger.exception(f"Operation failed: {e}")
+    raise CommandError(f"Operation failed: {e}")
+except Exception as e:
+    logger.exception(f"Unexpected error: {e}")
+    import traceback
+    logger.error(f"Full traceback:\n{''.join(traceback.format_exc())}")
+    raise CommandError(f"Unexpected error: {e}")
+```
+
+### Logging to Evidence Log
+```python
+evidence_logger = get_evidence_logger(case_id)
+evidence_logger.log(
+    action="operation_name",
+    actor="system",  # or "user", "agent", etc.
+    device_id=device.id,
+    operation_id=operation_id,
+    parameters={"key": "value"},
+)
+```
+
+## Anti-Patterns (DO NOT)
+
+- ❌ **Never write to evidence devices**
+- ❌ **Never skip error handling**
+- ❌ **Never use f-strings for JSON** - Use `json.dumps()`
+- ❌ **Never hardcode paths** - Use config settings
+- ❌ **Never skip logging** - Always log important operations
+- ❌ **Never ignore exceptions** - Always handle or re-raise
+- ❌ **Never use `can_focus` in `query_one()`** - Textual doesn't support it
+- ❌ **Never assume single-threaded** - Use thread-safe patterns
+- ❌ **Never send evidence to remote LLMs** - Unless explicitly configured
+
+## Testing Requirements
+
+- All new features must have tests
+- Tests should use pytest fixtures
+- Mock external dependencies (subprocess, file I/O, APIs)
+- Test error cases, not just happy paths
+- Test concurrent operations where relevant
+
+## Documentation
+
+- Update README.md for user-facing changes
+- Update docstrings for API changes
+- Add comments for complex logic
+- Document security considerations
+
+## Performance
+
+- Use async/threading for blocking operations
+- Cache expensive operations (settings, database connections)
+- Limit database queries (use pagination where needed)
+- Optimize file I/O (use buffered I/O)
+
+## Security Checklist
+
+- [ ] No hardcoded secrets
+- [ ] Input validation (Pydantic models)
+- [ ] Path sanitization
+- [ ] SQL injection prevention (parameterized queries)
+- [ ] No evidence sent to remote services by default
+- [ ] Read-only operations on evidence
+- [ ] Proper error messages (no sensitive info leakage)
+
